@@ -143,6 +143,7 @@ def get_image_from_url(
         image.seek(0)
         PIL_image = Image.open(image)
 
+        source_format = str(PIL_image.format).lower()
         current_format = str(PIL_image.format)
 
         if current_format.lower() == "gif":
@@ -157,6 +158,12 @@ def get_image_from_url(
             current_format = image_format
         if always_convert:
             current_format = image_format
+
+        # Encoding is slow, so keep the downloaded data when the image does not change.
+        is_same_format = current_format.lower().replace('jpg', 'jpeg') == source_format
+        is_compressed = compress_images and len(imgdata) > max_image_size
+        if source_format in ('jpeg', 'png') and is_same_format and not is_compressed:
+            return imgdata, current_format, f"image/{current_format.lower()}"
 
         return PIL_Image_to_bytes(PIL_image, current_format), current_format, f"image/{current_format.lower()}"
 
