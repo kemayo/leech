@@ -77,33 +77,60 @@ class Patreon(Site):
         # e.g. https://www.patreon.com/RavensDagger
         # e.g. https://www.patreon.com/c/RavensDagger/posts?filters[tag]=Save+Scumming
         # e.g. https://www.patreon.com/cw/RavensDagger/posts?filters%5Btag%5D=Black+Apron
+        # e.g. https://www.patreon.com/collection/2375053?view=expanded
+        if match := re.match(r'^https?://(?:www\.)?patreon\.com/collection/\d+.*', url):
+            return match.group(0)
         if match := re.match(r'^(https?://(?:www\.)?patreon\.com/cw?/([^/]+))/?.*', url):
             return match.group(0)
         if match := re.match(r'^(https?://(?:www\.)?patreon\.com/([^/]+))/?.*', url):
             return match.group(0)
 
-    def extract(self, url):
-        parts = urlsplit(url)
-        segments = [s for s in parts.path.split('/') if s]
-        vanity = segments[1] if segments[0] in ('c', 'cw') else segments[0]
-
+    def _campaign_from_vanity(self, vanity):
         # The page HTML is a Next.js payload that is hard to parse; the API gives the same data.
         response = self.session.get('https://www.patreon.com/api/campaigns', params={
             "filter[vanity]": vanity,
         }).json()
         if not response.get("data"):
             raise ValueError(f"No Patreon campaign found for {vanity}")
-        campaign = response["data"][0]["id"]
-        author = response["data"][0]["attributes"]["name"]
-        title = author
+        return response["data"][0]["id"], response["data"][0]["attributes"]["name"]
 
-        params = {
-            # "json-api-version": "1.0",
-            # "sort": "-published_at",
-            "filter[campaign_id]": campaign,
-        }
+    def _collection(self, collection_id):
+        response = self.session.get(f'https://www.patreon.com/api/collection/{collection_id}', params={
+            "include": "campaign",
+        }).json()
+        if not response.get("data"):
+            raise ValueError(f"No Patreon collection found for {collection_id}")
+        campaign = response["data"]["relationships"]["campaign"]["data"]["id"]
+        author = next(
+            item["attributes"]["name"] for item in response.get("included", [])
+            if item["type"] == "campaign" and item["id"] == campaign
+        )
+        return campaign, author, response["data"]["attributes"]["title"]
+
+    def extract(self, url):
+        parts = urlsplit(url)
+        segments = [s for s in parts.path.split('/') if s]
 
         tag_filter = None
+        if segments[0] == 'collection':
+            collection_id = segments[1]
+            campaign, author, title = self._collection(collection_id)
+            # The API needs the campaign filter with the collection filter. The default sort is
+            # publish order; "collection_order" follows the creator's order, which can be newest-first.
+            params = {
+                "filter[campaign_id]": campaign,
+                "filter[collection_id]": collection_id,
+            }
+        else:
+            vanity = segments[1] if segments[0] in ('c', 'cw') else segments[0]
+            campaign, author = self._campaign_from_vanity(vanity)
+            title = author
+            params = {
+                # "json-api-version": "1.0",
+                # "sort": "-published_at",
+                "filter[campaign_id]": campaign,
+            }
+
         if tags := parse_qs(parts.query).get('filters[tag]'):
             tag_filter = tags[0]
             params["filter[tag]"] = tag_filter
