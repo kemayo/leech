@@ -1,8 +1,10 @@
 from .epub import make_epub, EpubFile
 from .cover import make_cover, make_cover_from_url
-from .image import get_image_from_url
+from .image import get_image_from_url, get_image_identity
 
+import hashlib
 import html
+import re
 import unicodedata
 import datetime
 from attrs import define, asdict
@@ -84,25 +86,83 @@ class ImageOptions:
     max_image_size: int = 1_000_000
 
 
+class ImageStore:
+    """Download the images of a book, and keep one file for each distinct image."""
+
+    def __init__(self, image_options, session):
+        self.image_options = image_options
+        self.session = session
+        self.files = []
+        self.by_url = {}
+        self.by_identity = {}
+        self.by_digest = {}
+
+    def path_for(self, image, path):
+        """Return the epub path of the file with this image's contents. Add a file at path if there is none."""
+        if image.url in self.by_url:
+            return self.by_url[image.url]
+
+        # Some hosts tell us that two URLs serve the same image, so we need not download both.
+        identity = get_image_identity(image.url, self.session)
+        if identity in self.by_identity:
+            canonical = self.by_identity[identity]
+        else:
+            contents, _, filetype = get_image_from_url(
+                image.url,
+                image_format=self.image_options.get('image_format'),
+                compress_images=self.image_options.get('compress_images'),
+                max_image_size=self.image_options.get('max_image_size'),
+                always_convert=self.image_options.get('always_convert_images'),
+                session=self.session
+            )
+            digest = hashlib.sha1(contents).hexdigest()
+            canonical = self.by_digest.get(digest)
+            if canonical is None:
+                canonical = self.by_digest[digest] = path
+                self.files.append(EpubFile(path=path, contents=contents, filetype=filetype))
+            if identity:
+                self.by_identity[identity] = canonical
+
+        self.by_url[image.url] = canonical
+        return canonical
+
+    def rewrite(self, chapter, directory):
+        """Return the chapter contents, with duplicate images pointed at the one file that is kept."""
+        replacements = {}
+        for image in chapter.images.values():
+            path = f'{directory}/{image.path()}'
+            canonical = self.path_for(image, path)
+            if canonical != path:
+                # Chapter files are all one directory deep.
+                replacements[image.path()] = f'../{canonical}'
+        if not replacements:
+            return chapter.contents
+        pattern = re.compile('|'.join(re.escape(old) for old in replacements))
+        return pattern.sub(lambda match: replacements[match.group(0)], chapter.contents)
+
+
 def chapter_html(
     story,
     image_options,
     titleprefix=None,
     normalize=False,
-    session=None
+    session=None,
+    image_store=None
 ):
-    images = {}
+    is_top = image_store is None
+    if is_top:
+        image_store = ImageStore(image_options, session)
     chapters = []
     for i, chapter in enumerate(story):
         title = chapter.title or f'#{i}'
         if hasattr(chapter, '__iter__'):
             # This is a Section
             chapters.extend(chapter_html(
-                chapter, image_options=image_options, titleprefix=title, normalize=normalize, session=session
+                chapter, image_options=image_options, titleprefix=title, normalize=normalize, session=session,
+                image_store=image_store
             ))
         else:
-            contents = chapter.contents
-            images.update(chapter.images)
+            contents = image_store.rewrite(chapter, story.id)
 
             title = titleprefix and f'{titleprefix}: {title}' or title
             if normalize:
@@ -117,26 +177,10 @@ def chapter_html(
 
     if story.footnotes:
         chapters.append(EpubFile(title="Footnotes", path=f'{story.id}/footnotes.html', contents=html_template.format(
-            title="Footnotes", text=story.footnotes.contents)))
-        images.update(story.footnotes.images)
+            title="Footnotes", text=image_store.rewrite(story.footnotes, story.id))))
 
-    for image in images.values():
-        img_contents = get_image_from_url(
-            image.url,
-            image_format=image_options.get('image_format'),
-            compress_images=image_options.get('compress_images'),
-            max_image_size=image_options.get('max_image_size'),
-            always_convert=image_options.get('always_convert_images'),
-            session=session
-        )
-        path = f'{story.id}/{image.path()}'
-        for chapterfile in chapters:
-            if chapterfile.path == path:
-                break
-        else:
-            chapters.append(
-                EpubFile(path=path, contents=img_contents[0], filetype=img_contents[2])
-            )
+    if is_top:
+        chapters.extend(image_store.files)
 
     return chapters
 

@@ -7,6 +7,7 @@ import math
 import textwrap
 import requests
 import logging
+from urllib.parse import urlsplit
 
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,27 @@ def PIL_Image_to_bytes(
 
     pil_image.save(out_io, format=image_format, optimize=True, quality=95)
     return out_io.getvalue()
+
+
+def get_image_identity(url: str, session: requests.Session) -> str | None:
+    """
+    Return a key that is the same for two image URLs only if they serve the same image, without a download.
+    Return None if the host does not give enough data for this.
+    """
+    parts = urlsplit(url)
+    if not (parts.hostname or '').endswith('.patreonusercontent.com'):
+        return None
+    try:
+        response = session.head(url, timeout=(6.01, 30), allow_redirects=True)
+    except requests.RequestException:
+        return None
+    etag = response.headers.get('ETag')
+    if not response.ok or not etag:
+        return None
+    # The ETag is the MD5 of the uploaded file. A resized copy has the ETag of its source, so the
+    # path segment that encodes the resize (e.g. base64 of {"w":820}) must also be in the key.
+    transform = parts.path.split('/')[-2]
+    return f'patreon:{etag}:{transform}'
 
 
 def get_image_from_url(
