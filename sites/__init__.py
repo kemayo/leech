@@ -32,7 +32,8 @@ class Image:
         # This is deliberately not leaving an extension, because the
         # image-type isn't actually known here, and Amazon treats the
         # extension as important when converting files via send-to-kindle,
-        # which messes with later format-conversion.
+        # which messes with later format-conversion. The ebook adds the
+        # extension after the download, when the format is known.
         return f"images/{hashlib.sha1(self.url.encode()).hexdigest()}"
 
 

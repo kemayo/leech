@@ -98,7 +98,10 @@ class ImageStore:
         self.by_digest = {}
 
     def path_for(self, image, path):
-        """Return the epub path of the file with this image's contents. Add a file at path if there is none."""
+        """
+        Return the epub path of the file with this image's contents. If there is none, add a file at path, with
+        an extension for the format that the image has after conversion.
+        """
         if image.url in self.by_url:
             return self.by_url[image.url]
 
@@ -107,7 +110,7 @@ class ImageStore:
         if identity in self.by_identity:
             canonical = self.by_identity[identity]
         else:
-            contents, _, filetype = get_image_from_url(
+            contents, image_format, filetype = get_image_from_url(
                 image.url,
                 image_format=self.image_options.get('image_format'),
                 compress_images=self.image_options.get('compress_images'),
@@ -118,6 +121,7 @@ class ImageStore:
             digest = hashlib.sha1(contents).hexdigest()
             canonical = self.by_digest.get(digest)
             if canonical is None:
+                path = f'{path}.{image_format.lower()}'
                 canonical = self.by_digest[digest] = path
                 self.files.append(EpubFile(path=path, contents=contents, filetype=filetype))
             if identity:
@@ -127,12 +131,13 @@ class ImageStore:
         return canonical
 
     def rewrite(self, chapter, directory):
-        """Return the chapter contents, with duplicate images pointed at the one file that is kept."""
+        """Return the chapter contents, with each image pointed at the file that is kept for it."""
         replacements = {}
         for image in chapter.images.values():
-            path = f'{directory}/{image.path()}'
-            canonical = self.path_for(image, path)
-            if canonical != path:
+            canonical = self.path_for(image, f'{directory}/{image.path()}')
+            if canonical.startswith(f'{directory}/'):
+                replacements[image.path()] = canonical.removeprefix(f'{directory}/')
+            else:
                 # Chapter files are all one directory deep.
                 replacements[image.path()] = f'../{canonical}'
         if not replacements:
