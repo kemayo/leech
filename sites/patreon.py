@@ -1,9 +1,73 @@
 import logging
 import datetime
+import html
+import json
 import re
+from urllib.parse import urlsplit, parse_qs
 from . import register, Site, Section, Chapter
 
 logger = logging.getLogger(__name__)
+
+# Post bodies are TipTap (ProseMirror) JSON documents.
+NODE_TAGS = {
+    'paragraph': 'p',
+    'blockquote': 'blockquote',
+    'bulletList': 'ul',
+    'orderedList': 'ol',
+    'listItem': 'li',
+    'codeBlock': 'pre',
+}
+MARK_TAGS = {
+    'bold': 'strong',
+    'italic': 'em',
+    'underline': 'u',
+    'strike': 's',
+    'code': 'code',
+}
+
+
+def render_tiptap(node):
+    node_type = node.get('type')
+    attrs = node.get('attrs') or {}
+    children = ''.join(render_tiptap(child) for child in node.get('content') or [])
+
+    if node_type == 'text':
+        text = html.escape(node.get('text', ''))
+        for mark in node.get('marks') or []:
+            if mark.get('type') == 'link':
+                href = html.escape((mark.get('attrs') or {}).get('href') or '')
+                text = f'<a href="{href}">{text}</a>'
+            elif tag := MARK_TAGS.get(mark.get('type')):
+                text = f'<{tag}>{text}</{tag}>'
+        return text
+    if node_type == 'doc':
+        return children
+    if node_type == 'heading':
+        level = attrs.get('level') or 2
+        return f'<h{level}>{children}</h{level}>'
+    if node_type == 'hardBreak':
+        return '<br>'
+    if node_type == 'horizontalRule':
+        return '<hr>'
+    if node_type == 'image':
+        if not attrs.get('src'):
+            return ''
+        alt = html.escape(attrs.get('alt') or '')
+        return f'<img src="{html.escape(attrs["src"])}" alt="{alt}">'
+    if tag := NODE_TAGS.get(node_type):
+        return f'<{tag}>{children}</{tag}>'
+    logger.warning("Unknown post content node type: %s", node_type)
+    return children
+
+
+def render_teaser(attributes):
+    # Locked posts can have an empty JSON teaser and a null plain-text teaser.
+    json_teaser = attributes.get('teaser_text_json_string')
+    if json_teaser and (teaser := render_tiptap(json.loads(json_teaser))):
+        return teaser
+    if attributes.get('teaser_text'):
+        return f'<p>{attributes["teaser_text"]}</p>'
+    return ''
 
 
 @register
@@ -12,17 +76,25 @@ class Patreon(Site):
     def matches(url):
         # e.g. https://www.patreon.com/RavensDagger
         # e.g. https://www.patreon.com/c/RavensDagger/posts?filters[tag]=Save+Scumming
-        if match := re.match(r'^(https?://(?:www\.)?patreon\.com/c/([^/]+))/?.*', url):
+        # e.g. https://www.patreon.com/cw/RavensDagger/posts?filters%5Btag%5D=Black+Apron
+        if match := re.match(r'^(https?://(?:www\.)?patreon\.com/cw?/([^/]+))/?.*', url):
             return match.group(0)
         if match := re.match(r'^(https?://(?:www\.)?patreon\.com/([^/]+))/?.*', url):
             return match.group(0)
 
     def extract(self, url):
-        response = self.session.get(url)
-        # this is fragile:
-        # "pageBootstrap":{"campaign":{"data":{"id":"2259814"
-        campaign = re.search(r'"pageBootstrap":\{"campaign":\{"data":\{"id":"(\d+)"', response.text).group(1)
-        author = re.search(r'"pageBootstrap":.+"name":"([^"]+)', response.text).group(1)
+        parts = urlsplit(url)
+        segments = [s for s in parts.path.split('/') if s]
+        vanity = segments[1] if segments[0] in ('c', 'cw') else segments[0]
+
+        # The page HTML is a Next.js payload that is hard to parse; the API gives the same data.
+        response = self.session.get('https://www.patreon.com/api/campaigns', params={
+            "filter[vanity]": vanity,
+        }).json()
+        if not response.get("data"):
+            raise ValueError(f"No Patreon campaign found for {vanity}")
+        campaign = response["data"][0]["id"]
+        author = response["data"][0]["attributes"]["name"]
         title = author
 
         params = {
@@ -32,9 +104,9 @@ class Patreon(Site):
         }
 
         tag_filter = None
-        if match := re.search(r'filters\[tag\]=([^&]+)', url):
-            params["filter[tag]"] = match.group(1)
-            tag_filter = match.group(1).replace('+', ' ')
+        if tags := parse_qs(parts.query).get('filters[tag]'):
+            tag_filter = tags[0]
+            params["filter[tag]"] = tag_filter
             title = tag_filter
 
         story = Section(
@@ -59,12 +131,17 @@ class Patreon(Site):
                 # "content"
                 # "is_paid"
                 # "current_user_can_view"
-                if "content" in post["attributes"]:
+                # Patreon used to give HTML in "content"; it now gives null there and puts JSON in
+                # "content_json_string". Locked posts have neither.
+                if post["attributes"].get("content_json_string"):
+                    logger.info("Extracting chapter: %s", post["attributes"]["title"])
+                    content = render_tiptap(json.loads(post["attributes"]["content_json_string"]))
+                elif post["attributes"].get("content"):
                     logger.info("Extracting chapter: %s", post["attributes"]["title"])
                     content = post["attributes"]["content"]
-                elif "teaser_text" in post["attributes"]:
+                elif teaser := render_teaser(post["attributes"]):
                     logger.warning("Extracting teaser chapter: %s", post["attributes"]["title"])
-                    content = f'<p>{post["attributes"]["teaser_text"]}</p><p>[<a href="{post["attributes"]["url"]}">On Patreon</a>]</p>'
+                    content = f'{teaser}<p>[<a href="{post["attributes"]["url"]}">On Patreon</a>]</p>'
                 else:
                     logger.warning("Skipped chapter, no content: %s", post["attributes"]["title"])
                     continue
