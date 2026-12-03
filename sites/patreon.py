@@ -105,16 +105,20 @@ class Patreon(Site):
             item["attributes"]["name"] for item in response.get("included", [])
             if item["type"] == "campaign" and item["id"] == campaign
         )
-        return campaign, author, response["data"]["attributes"]["title"]
+        attributes = response["data"]["attributes"]
+        # "original" is the uploaded file. The "default_*" sizes are resized from it, and can be upscaled.
+        cover_url = (attributes.get("thumbnail") or {}).get("original") or ''
+        return campaign, author, attributes["title"], cover_url
 
     def extract(self, url):
         parts = urlsplit(url)
         segments = [s for s in parts.path.split('/') if s]
 
         tag_filter = None
+        cover_url = ''
         if segments[0] == 'collection':
             collection_id = segments[1]
-            campaign, author, title = self._collection(collection_id)
+            campaign, author, title, cover_url = self._collection(collection_id)
             # The API needs the campaign filter with the collection filter. The default sort is
             # publish order; "collection_order" follows the creator's order, which can be newest-first.
             params = {
@@ -140,7 +144,7 @@ class Patreon(Site):
             title=title,
             author=author,
             url=url,
-            # cover_url=
+            cover_url=cover_url,
         )
 
         tags = set()
