@@ -15,6 +15,7 @@ dependencies = [
     "mintotp<1.0.0,>=0.3.0",
     "lxml<7.0.0,>=6.1.0",
     "platformdirs>=4.9.4",
+    "curl-cffi<0.18.0,>=0.17.1",
 ]
 name = "leech"
 version = "1.0.0"

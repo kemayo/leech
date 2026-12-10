@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 
 import click
+import http.client
 import http.cookiejar
+import io
 import json
 import logging
 import os
 import requests
 import requests_cache
+import urllib3
+from curl_cffi import requests as curl_requests
+from requests.adapters import HTTPAdapter
+from requests.utils import select_proxy
 from urllib.parse import urlparse
 from click_default_group import DefaultGroup
 from functools import reduce
@@ -45,6 +51,69 @@ def configure_logging(verbose):
         )
 
 
+class _CurlOriginalResponse:
+    """The parts of http.client.HTTPResponse that requests and urllib3 use."""
+    def __init__(self, msg):
+        self.msg = msg
+
+    def isclosed(self):
+        return True
+
+
+class CurlAdapter(HTTPAdapter):
+    """Send requests through curl_cffi, which gives the TLS fingerprint of a real browser.
+
+    Cloudflare blocks the TLS fingerprint of urllib3, also with a valid
+    cf_clearance cookie. requests_cache operates above the adapter, so the cache
+    is not changed.
+    """
+    # TODO: curl_cffi has its own response cache (new in 0.16). When it is more
+    # mature, it can maybe replace requests and requests_cache. Currently it does
+    # not mark cache hits, which _soup needs for from_cache, and it keeps each
+    # response as a separate base64 JSON file.
+
+    # curl decodes the body, so these headers do not apply to the result.
+    DROP_REQUEST_HEADERS = frozenset({'accept-encoding', 'connection', 'content-length'})
+    DROP_RESPONSE_HEADERS = frozenset({'content-encoding', 'content-length', 'transfer-encoding'})
+
+    def __init__(self, impersonate='chrome', **kw):
+        super().__init__(**kw)
+        self.curl = curl_requests.Session(impersonate=impersonate)
+
+    def send(self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None):
+        headers = {k: v for k, v in request.headers.items() if k.lower() not in self.DROP_REQUEST_HEADERS}
+        try:
+            # requests does the redirects and cookies, so that the cache and cookie jar see each step.
+            resp = self.curl.request(
+                request.method, request.url,
+                headers=headers, data=request.body, timeout=timeout, verify=verify, cert=cert,
+                proxy=select_proxy(request.url, proxies),
+                allow_redirects=False, discard_cookies=True, quote=False,
+            )
+        except curl_requests.exceptions.Timeout as e:
+            raise requests.exceptions.Timeout(e, request=request) from e
+        except curl_requests.exceptions.RequestException as e:
+            raise requests.exceptions.ConnectionError(e, request=request) from e
+
+        header_items = [(k, v) for k, v in resp.headers.multi_items() if k.lower() not in self.DROP_RESPONSE_HEADERS]
+        # requests reads Set-Cookie from the original http.client message.
+        msg = http.client.HTTPMessage()
+        for k, v in header_items:
+            msg[k] = v
+        raw = urllib3.HTTPResponse(
+            body=io.BytesIO(resp.content),
+            headers=header_items,
+            status=resp.status_code,
+            reason=resp.reason,
+            version=11,
+            preload_content=False,
+            decode_content=False,
+            request_url=request.url,
+            original_response=_CurlOriginalResponse(msg),
+        )
+        return self.build_response(request, raw)
+
+
 def create_session(cache) -> requests_cache.CachedSession | requests.Session:
     if cache:
         session = requests_cache.CachedSession('leech', expire_after=4 * 3600, use_temp=True, backend='sqlite')
@@ -52,6 +121,9 @@ def create_session(cache) -> requests_cache.CachedSession | requests.Session:
     else:
         session = requests.Session()
         logger.debug("Uncached session")
+    adapter = CurlAdapter()
+    session.mount('https://', adapter)
+    session.mount('http://', adapter)
 
     lwp_cookiejar = http.cookiejar.LWPCookieJar()
     for directory in likely_paths(dirs.user_data_path):
@@ -181,7 +253,7 @@ def flush(verbose):
     help='Directory to save generated ebooks'
 )
 @click.option(
-    '--user-agent',
+    '--user-agent', '--ua',
     default=None,
     help='Custom user-agent header'
 )
