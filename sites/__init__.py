@@ -190,7 +190,10 @@ class Site:
         if url.startswith(('http://', 'https://')):
             page = self.session.get(url, **kw)
             if not page:
-                if page.status_code == 403 and page.headers.get('Server', False) == 'cloudflare' and "captcha-bypass" in page.text:
+                if page.headers.get('cf-mitigated') == 'challenge' or (
+                    page.headers.get('Server') == 'cloudflare'
+                    and ('captcha-bypass' in page.text or 'challenge-platform' in page.text)
+                ):
                     raise CloudflareException("Couldn't fetch, probably because of Cloudflare protection", url)
                 if retry and retry > 0:
                     real_delay = retry_delay
