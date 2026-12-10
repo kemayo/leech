@@ -38,9 +38,23 @@ Learn about other options
 
 Getting past a Cloudflare challenge
 
-    $ ./leech.py --cf [[cf_clearance]] --user-agent "[[browser user-agent]]" [[URL]]
+Leech sends its requests with the TLS fingerprint of Chrome, which is usually enough for sites behind Cloudflare. If a site still shows a challenge, give leech a `cf_clearance` cookie from your browser:
 
-Open the site in a browser, complete the challenge, and copy the value of its `cf_clearance` cookie. Cloudflare ties this cookie to the browser's user-agent, and usually to your IP address, so give the exact same user-agent. The cookie expires, so you will need a new one from time to time.
+    $ ./leech.py --cf [[cf_clearance]] --ua "[[browser user-agent]]" [[URL]]
+
+Open the story in a browser and complete the challenge. Use Chrome if possible, because it matches the TLS fingerprint that leech sends. Cloudflare ties the `cf_clearance` cookie to the browser's user-agent, and usually to your IP address, so give the exact same user-agent. The cookie expires, so you will need a new one from time to time.
+
+To get the user-agent, run this in the browser's developer console on the story page. It copies a command line to the clipboard:
+
+```js
+copy(`./leech.py --ua "${navigator.userAgent}" --cf CF_CLEARANCE ${location.href}`)
+```
+
+The console cannot read `cf_clearance`, because Cloudflare makes it an HttpOnly cookie. Get it from the developer tools' cookie viewer instead, and put it in place of `CF_CLEARANCE`:
+
+* Chrome / Edge: Application > Storage > Cookies > the site
+* Firefox: Storage > Cookies > the site
+* Safari: Storage > Cookies
 
 If you want to put an ePub on a Kindle you'll have to either use Amazon's send-to-kindle tools or convert it. For the latter I'd recommend [Calibre](http://calibre-ebook.com/), though you could also try using [kindlegen](http://www.amazon.com/gp/feature.html?docId=1000765211) directly.
 

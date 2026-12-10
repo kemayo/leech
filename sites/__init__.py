@@ -194,7 +194,7 @@ class Site:
                     page.headers.get('Server') == 'cloudflare'
                     and ('captcha-bypass' in page.text or 'challenge-platform' in page.text)
                 ):
-                    raise CloudflareException("Couldn't fetch, probably because of Cloudflare protection", url)
+                    raise CloudflareException("Couldn't fetch, probably because of Cloudflare protection; try --cf and --ua (see README)", url)
                 if retry and retry > 0:
                     real_delay = retry_delay
                     if 'Retry-After' in page.headers:
