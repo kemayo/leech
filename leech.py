@@ -198,7 +198,7 @@ def download(urls, site_options, cache, verbose, normalize, output_dir, user_age
         options, login = create_options(site, site_options, other_flags)
         if UA := user_agent or options.get('user_agent'):
             logger.debug('USER_AGENT overridden to "%s"', UA)
-            session.headers.update({'USER_AGENT': UA})
+            session.headers.update({'User-Agent': UA})
         site_output_dir = Path(output_dir or options.get('output_dir', os.getcwd())).expanduser().resolve()
         if not os.path.exists(site_output_dir):
             logger.warning("output directory doesn't exist: %s", site_output_dir)
