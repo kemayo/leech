@@ -7,6 +7,7 @@ import logging
 import os
 import requests
 import requests_cache
+from urllib.parse import urlparse
 from click_default_group import DefaultGroup
 from functools import reduce
 from pathlib import Path
@@ -184,11 +185,16 @@ def flush(verbose):
     default=None,
     help='Custom user-agent header'
 )
+@click.option(
+    '--cf',
+    default=None,
+    help='Cloudflare cf_clearance cookie value. Use the same user-agent as the browser it came from.'
+)
 @click.option('--cache/--no-cache', default=True)
 @click.option('--normalize/--no-normalize', default=True, help="Whether to normalize strange unicode text")
 @click.option('--verbose', '-v', is_flag=True, help="Verbose debugging output")
 @site_specific_options  # Includes other click.options specific to sites
-def download(urls, site_options, cache, verbose, normalize, output_dir, user_agent, **other_flags):
+def download(urls, site_options, cache, verbose, normalize, output_dir, user_agent, cf, **other_flags):
     """Downloads a story and saves it on disk as an epub ebook."""
     configure_logging(verbose)
     session = create_session(cache)
@@ -199,6 +205,10 @@ def download(urls, site_options, cache, verbose, normalize, output_dir, user_age
         if UA := user_agent or options.get('user_agent'):
             logger.debug('USER_AGENT overridden to "%s"', UA)
             session.headers.update({'User-Agent': UA})
+        if cf:
+            # Cloudflare sets cf_clearance for the whole zone, not only the host.
+            domain = urlparse(url).hostname.removeprefix('www.')
+            session.cookies.set('cf_clearance', cf, domain=f'.{domain}')
         site_output_dir = Path(output_dir or options.get('output_dir', os.getcwd())).expanduser().resolve()
         if not os.path.exists(site_output_dir):
             logger.warning("output directory doesn't exist: %s", site_output_dir)

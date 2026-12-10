@@ -36,6 +36,12 @@ Learn about other options
 
     $ ./leech.py --help
 
+Getting past a Cloudflare challenge
+
+    $ ./leech.py --cf [[cf_clearance]] --user-agent "[[browser user-agent]]" [[URL]]
+
+Open the site in a browser, complete the challenge, and copy the value of its `cf_clearance` cookie. Cloudflare ties this cookie to the browser's user-agent, and usually to your IP address, so give the exact same user-agent. The cookie expires, so you will need a new one from time to time.
+
 If you want to put an ePub on a Kindle you'll have to either use Amazon's send-to-kindle tools or convert it. For the latter I'd recommend [Calibre](http://calibre-ebook.com/), though you could also try using [kindlegen](http://www.amazon.com/gp/feature.html?docId=1000765211) directly.
 
 Supports
