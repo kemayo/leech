@@ -2,15 +2,16 @@ import logging
 import datetime
 import re
 import urllib.parse
-import attr
+from attrs import define, field
 from . import register, Site, SiteException, CloudflareException, Section, Chapter
 
 logger = logging.getLogger(__name__)
 
 
 @register
+@define
 class FanFictionNet(Site):
-    _cloudflared = attr.ib(init=False, default=False)
+    _cloudflared: bool = field(init=False, default=False)
 
     """FFN: it has a lot of stuff"""
     @staticmethod
@@ -104,10 +105,11 @@ class FanFictionNet(Site):
                 closest = wayback['archived_snapshots']['closest']['url']
                 return super()._soup(closest, *args, delay=1, **kwargs)
             except Exception:
-                self.session.cache.delete_url(fallback)
+                if hasattr(self.session, 'cache'):
+                    self.session.cache.delete(urls=[fallback])
                 raise CloudflareException("Couldn't fetch, presumably because of Cloudflare protection, and falling back to archive.org failed; if some chapters were succeeding, try again?", url, fallback)
         try:
-            return super()._soup(self, url, *args, **kwargs)
+            return super()._soup(url, *args, **kwargs)
         except CloudflareException:
             self._cloudflared = True
             return self._soup(url, *args, **kwargs)
