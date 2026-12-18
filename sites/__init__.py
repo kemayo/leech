@@ -84,7 +84,8 @@ class Section:
 
     def dates(self):
         for chapter in self.everychapter():
-            yield chapter.date
+            if chapter.date:
+                yield chapter.date
 
 
 @define
