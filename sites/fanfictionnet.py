@@ -34,6 +34,8 @@ class FanFictionNet(Site):
             raise SiteException("No content")
 
         metadata = content.find(id='profile_top')
+        if not metadata:
+            raise SiteException(self._warning(content) or "No story metadata", url)
 
         summary = metadata.find('div', class_='xcontrast_txt')
         story = Section(
@@ -84,6 +86,13 @@ class FanFictionNet(Site):
         self._finalize(story)
 
         return story
+
+    def _warning(self, content):
+        # e.g. "Story Not Found: Story is unavailable for reading. (A)"
+        warning = content.find(class_='gui_warning')
+        if warning:
+            return ': '.join(warning.stripped_strings)
+        return None
 
     def _cover_url(self, soup, url):
         # The large image is lazy-loaded, so its src is a placeholder.
@@ -138,7 +147,7 @@ class FanFictionNet(Site):
 
         text = content.find(id="storytext")
         if not text:
-            raise SiteException("No chapter content")
+            raise SiteException(self._warning(content) or "No chapter content", url)
 
         # clean up some invalid xhtml attributes
         # TODO: be more selective about this somehow
