@@ -102,6 +102,36 @@ def get_image_identity(url: str, session: requests.Session) -> str | None:
     return f'patreon:{etag}:{transform}'
 
 
+# curl_cffi sends the headers of a page visit, and some hosts (such as
+# postimg) then give an HTML page that shows the image. A browser sends
+# these headers for an <img>.
+IMAGE_HEADERS = {
+    'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+    'Sec-Fetch-Dest': 'image',
+    'Sec-Fetch-Mode': 'no-cors',
+}
+
+
+class NotAnImage(Exception):
+    pass
+
+
+def _fetch_image(session, url):
+    for attempt in range(2):
+        response = session.get(url, headers=IMAGE_HEADERS, timeout=(6.01, 30))
+        content_type = response.headers.get('Content-Type', '')
+        if response.ok and not content_type.startswith('text/'):
+            return response.content
+        # Do not keep the bad response, so that a new attempt fetches it again.
+        if hasattr(session, 'cache'):
+            session.cache.delete(urls=[url])
+        # The cache does not use headers in its key, so a response from
+        # before IMAGE_HEADERS can be wrong. Try again one time.
+        if not getattr(response, 'from_cache', False):
+            break
+    raise NotAnImage(f"got {response.status_code} {content_type or 'with no Content-Type'} from {url}")
+
+
 def get_image_from_url(
     url: str,
     image_format: str = "JPEG",
@@ -136,8 +166,7 @@ def get_image_from_url(
             head, base64data = url.split(',')
             imgdata = b64decode(base64data)
         else:
-            img = session.get(url, timeout=(6.01, 30))
-            imgdata = img.content
+            imgdata = _fetch_image(session, url)
 
         image = BytesIO(imgdata)
         image.seek(0)
