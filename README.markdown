@@ -96,8 +96,8 @@ Example:
     "cover": {
         "fontname": "Comic Sans MS",
         "fontsize": 30,
-        "bgcolor": [20, 120, 20],
-        "textcolor": [180, 20, 180],
+        "bgcolor": [20, 60, 120],
+        "textcolor": [255, 220, 120],
         "cover_url": "https://website.com/image.png"
     },
     "output_dir": "/tmp/ebooks",
