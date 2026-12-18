@@ -1,7 +1,7 @@
 import datetime
 import logging
 
-from . import register, Section, SiteException
+from . import register, Section, SiteException, Tag
 from .xenforo import XenForo, XenForoIndex
 
 logger = logging.getLogger(__name__)
@@ -14,13 +14,24 @@ class XenForo2(XenForo):
         # clean out informational bits from the title
         for tag in title.select('.labelLink,.label-append'):
             tag.decompose()
-        tags = [tag.get_text().strip() for tag in soup.select('.tagList a.tagItem')]
+        tags = [self._tag(tag) for tag in soup.select('.tagList a.tagItem')]
         return Section(
             title=title.get_text().strip(),
             author=soup.find('div', class_='p-description').find('a', class_='username').get_text(),
             url=url,
             tags=tags
         )
+
+    def _tag(self, tag):
+        # Some forums (e.g. SpaceBattles) put a category icon in the tag.
+        # The category is in the SVG <title>, so get_text() includes it.
+        category = ''
+        for icon in tag.find_all('i'):
+            if not category and (title := icon.find('title')):
+                category = title.get_text().strip()
+            icon.decompose()
+        name = ' '.join(tag.get_text().split())
+        return Tag(name, category)
 
     def _posts_from_page(self, soup, postid=None):
         if postid:

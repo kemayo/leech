@@ -46,6 +46,15 @@ class Chapter:
 
 
 @define
+class Tag:
+    name: str
+    category: str = ''
+
+    def __str__(self):
+        return self.name
+
+
+@define
 class Section:
     title: str
     author: str

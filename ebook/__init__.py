@@ -191,6 +191,21 @@ def chapter_html(
     return chapters
 
 
+def tags_html(tags):
+    # Tags can be plain strings or Tag objects. Show one line for each
+    # category, in the order that the site gives.
+    groups = {}
+    for tag in tags:
+        groups.setdefault(getattr(tag, 'category', ''), []).append(html.escape(str(tag)))
+    lines = []
+    for category, names in groups.items():
+        line = ', '.join(names)
+        if category:
+            line = f'<i>{html.escape(category)}</i>: {line}'
+        lines.append(line)
+    return '<br />'.join(lines)
+
+
 def generate_epub(story, cover_options=None, image_options=None, output_filename=None, output_dir=None, normalize=False, allow_spaces=False, session=None, parser='lxml'):
     dates = list(story.dates())
     metadata = {
@@ -214,7 +229,7 @@ def generate_epub(story, cover_options=None, image_options=None, output_filename
     if story.summary:
         extra_metadata['Summary'] = story.summary
     if story.tags:
-        extra_metadata['Tags'] = ', '.join(html.escape(tag) for tag in story.tags)
+        extra_metadata['Tags'] = tags_html(story.tags)
 
     if extra_metadata:
         metadata['extra'] = '\n        '.join(
