@@ -222,9 +222,8 @@ def _safe_font(preferred, *args, **kwargs):
         except OSError:
             pass
 
-    # This is pretty terrible, but it'll work regardless of what fonts the
-    # system has. Worst issue: can't set the size.
-    return ImageFont.load_default()
+    # It works with no system fonts.
+    return ImageFont.load_default(size=kwargs.get('size'))
 
 
 def textsize(draw, text, **kwargs):
@@ -234,16 +233,7 @@ def textsize(draw, text, **kwargs):
 
 
 def draw_text_outlined(draw, xy, text, fill=None, font=None, anchor=None):
-    x, y = xy
-
-    # Outline
-    draw.text((x - 1, y), text=text, fill=(0, 0, 0), font=font, anchor=anchor)
-    draw.text((x + 1, y), text=text, fill=(0, 0, 0), font=font, anchor=anchor)
-    draw.text((x, y - 1), text=text, fill=(0, 0, 0), font=font, anchor=anchor)
-    draw.text((x, y + 1), text=text, fill=(0, 0, 0), font=font, anchor=anchor)
-
-    # Fill
-    draw.text(xy, text=text, fill=fill, font=font, anchor=anchor)
+    draw.text(xy, text=text, fill=fill, font=font, anchor=anchor, stroke_width=1, stroke_fill=(0, 0, 0))
 
 
 if __name__ == '__main__':
