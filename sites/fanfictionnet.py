@@ -7,6 +7,10 @@ from . import register, Site, SiteException, CloudflareException, Section, Chapt
 
 logger = logging.getLogger(__name__)
 
+# Some genres contain "/", which FFN also uses to join genres.
+GENRE = re.compile(r'Adventure|Angst|Crime|Drama|Family|Fantasy|Friendship|General|Horror|Humor|Hurt/Comfort|Mystery|Parody|Poetry|Romance|Sci-Fi|Spiritual|Supernatural|Suspense|Tragedy|Western')
+GENRES = re.compile(rf'(?:{GENRE.pattern})(?:/(?:{GENRE.pattern}))*')
+
 
 @register
 @define
@@ -30,10 +34,14 @@ class FanFictionNet(Site):
 
         metadata = content.find(id='profile_top')
 
+        summary = metadata.find('div', class_='xcontrast_txt')
         story = Section(
             title=str(metadata.find('b', class_="xcontrast_txt").string),
             author=str(metadata.find('a', class_="xcontrast_txt").string),
-            url=url
+            url=url,
+            cover_url=self._cover_url(soup, url),
+            summary=summary.decode_contents().strip() if summary else '',
+            tags=self._fandoms(soup) + self._tags(metadata),
         )
 
         dates = content.find_all('span', attrs={'data-xutime': True})
@@ -71,6 +79,49 @@ class FanFictionNet(Site):
         self._finalize(story)
 
         return story
+
+    def _cover_url(self, soup, url):
+        # The large image is lazy-loaded, so its src is a placeholder.
+        large = soup.select_one('#img_large img[data-original]')
+        if large:
+            return self._join_url(url, large['data-original'])
+        small = soup.select_one('#profile_top img.cimage')
+        if small:
+            return self._join_url(url, small['src'])
+        return ''
+
+    def _fandoms(self, soup):
+        links = soup.select('#pre_story_links a')
+        if not links:
+            return []
+        # e.g. "Harry Potter" or "Harry Potter + Naruto Crossover"
+        text = links[-1].get_text().strip()
+        if text.endswith(' Crossover'):
+            return text.removesuffix(' Crossover').split(' + ')
+        return [text]
+
+    def _tags(self, metadata):
+        line = metadata.find('span', class_='xgray')
+        if not line:
+            return []
+        # e.g. "Rated: Fiction T - English - Hurt/Comfort/Romance - [Harry P., Hermione G.] Ron W. - Chapters: 3 - ... - Status: Complete - id: 123"
+        tags = []
+        fields = [f.strip() for f in line.get_text(' ').split(' - ')]
+        for i, f in enumerate(fields):
+            key, sep, value = f.partition(':')
+            if sep:
+                if key == 'Rated':
+                    tags.append('Rated ' + value.split()[-1])
+                elif key == 'Status':
+                    tags.append(value.strip())
+            elif i == 1:
+                tags.append(f)  # language
+            elif GENRES.fullmatch(f):
+                tags.extend(GENRE.findall(f))
+            else:
+                # Characters. Pairings are in brackets; names can contain "/".
+                tags.extend(c.strip() for c in re.split(r'[\[\],]', f) if c.strip())
+        return tags
 
     def _chapter(self, url):
         logger.info("Fetching chapter @ %s", url)
