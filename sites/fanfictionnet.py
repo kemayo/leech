@@ -16,9 +16,9 @@ GENRES = re.compile(rf'(?:{GENRE.pattern})(?:/(?:{GENRE.pattern}))*')
 @register
 @define
 class FanFictionNet(Site):
+    """FFN: it has a lot of stuff"""
     _cloudflared: bool = field(init=False, default=False)
 
-    """FFN: it has a lot of stuff"""
     @staticmethod
     def matches(url):
         # e.g. https://www.fanfiction.net/s/4109686/3/Taking-Sights
@@ -46,8 +46,8 @@ class FanFictionNet(Site):
         )
 
         dates = content.find_all('span', attrs={'data-xutime': True})
-        published = False
-        updated = False
+        published = None
+        updated = None
         if len(dates) == 1:
             published = datetime.datetime.fromtimestamp(int(dates[0]['data-xutime']))
         elif len(dates) == 2:
@@ -73,7 +73,7 @@ class FanFictionNet(Site):
                 title = html.unescape(title)
                 # FFN adds the number to the title, e.g. "1. Chapter 1".
                 title = title.removeprefix(f'{number}. ') or title
-                story.add(Chapter(title=title, contents=self._chapter(base_url + number + suffix), date=False))
+                story.add(Chapter(title=title, contents=self._chapter(base_url + number + suffix), date=None))
 
             # fix up the dates
             story[-1].date = updated
