@@ -1,5 +1,6 @@
 import logging
 import datetime
+import html
 import re
 import urllib.parse
 from attrs import define, field
@@ -67,8 +68,12 @@ class FanFictionNet(Site):
 
             # beautiful soup doesn't handle ffn's unclosed option tags at all well here
             options = re.findall(r'<option.+?value="?(\d+)"?[^>]*>([^<]+)', str(chapter_select))
-            for option in options:
-                story.add(Chapter(title=option[1], contents=self._chapter(base_url + option[0] + suffix), date=False))
+            for number, title in options:
+                # The regex reads HTML, so the title has entities.
+                title = html.unescape(title)
+                # FFN adds the number to the title, e.g. "1. Chapter 1".
+                title = title.removeprefix(f'{number}. ') or title
+                story.add(Chapter(title=title, contents=self._chapter(base_url + number + suffix), date=False))
 
             # fix up the dates
             story[-1].date = updated
