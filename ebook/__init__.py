@@ -213,7 +213,7 @@ def generate_epub(story, cover_options=None, image_options=None, output_filename
     if story.summary:
         extra_metadata['Summary'] = story.summary
     if story.tags:
-        extra_metadata['Tags'] = ', '.join(story.tags)
+        extra_metadata['Tags'] = ', '.join(html.escape(tag) for tag in story.tags)
 
     if extra_metadata:
         metadata['extra'] = '\n        '.join(
