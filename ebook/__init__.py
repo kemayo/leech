@@ -232,11 +232,9 @@ def generate_epub(story, cover_options=None, image_options=None, output_filename
         **{k: v for k, v in (cover_options or {}).items() if k in valid_cover_options})
     cover_options = asdict(cover_options, filter=lambda k, v: v is not None)
 
-    if cover_options and "cover_url" in cover_options:
-        image = make_cover_from_url(
-            cover_options["cover_url"], story.title, story.author)
-    elif story.cover_url:
-        image = make_cover_from_url(story.cover_url, story.title, story.author)
+    cover_url = cover_options.pop('cover_url', None) or story.cover_url
+    if cover_url:
+        image = make_cover_from_url(cover_url, story.title, story.author, **cover_options)
     else:
         image = make_cover(story.title, story.author, **cover_options)
 

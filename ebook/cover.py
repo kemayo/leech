@@ -33,7 +33,7 @@ def make_cover(title, author, width=600, height=800, fontname="Helvetica", fonts
     return output
 
 
-def make_cover_from_url(url, title, author):
+def make_cover_from_url(url, title, author, **cover_options):
     try:
         logger.info("Downloading cover from " + url)
         img = requests.Session().get(url)
@@ -48,7 +48,7 @@ def make_cover_from_url(url, title, author):
             cover = image._convert_to_new_format(cover, "PNG")
     except Exception as e:
         logger.info("Encountered an error downloading cover: " + str(e))
-        cover = make_cover(title, author)
+        cover = make_cover(title, author, **cover_options)
 
     return cover
 
