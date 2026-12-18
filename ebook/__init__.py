@@ -7,7 +7,7 @@ import html
 import re
 import unicodedata
 import datetime
-from attrs import define, asdict
+from attrs import define, asdict, field, converters
 
 html_template = '''<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
@@ -72,8 +72,9 @@ class CoverOptions:
     width: int = None
     height: int = None
     wrapat: int = None
-    bgcolor: tuple = None
-    textcolor: tuple = None
+    # JSON gives lists, but Pillow needs tuples.
+    bgcolor: tuple = field(default=None, converter=converters.optional(tuple))
+    textcolor: tuple = field(default=None, converter=converters.optional(tuple))
     cover_url: str = None
 
 
