@@ -2,7 +2,7 @@ import logging
 import datetime
 import re
 import requests_cache
-from . import register, Site, Section, Chapter, SiteException
+from . import register, Site, Section, Chapter, SiteException, Tag
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,14 @@ class ArchiveOfOurOwn(Site):
         workid = re.match(r'^https?://(?:www\.)?archiveofourown\.org/works/(\d+)/?.*', url).group(1)
         return self._extract_work(workid)
 
+    def _tags(self, soup):
+        tags = []
+        for group in soup.select('.work.meta dd.tags'):
+            label = group.find_previous_sibling('dt')
+            category = label.get_text().strip().rstrip(':') if label else ''
+            tags.extend(Tag(tag.get_text().strip(), category) for tag in group.select('a.tag'))
+        return tags
+
     def _extract_work(self, workid):
         # Fetch the full work
         url = f'http://archiveofourown.org/works/{workid}?view_adult=true&view_full_work=true'
@@ -57,7 +65,7 @@ class ArchiveOfOurOwn(Site):
             author=soup.select('#workskin .preface .byline a')[0].text.strip(),
             summary=soup.select('#workskin .preface .summary blockquote')[0].prettify(),
             url=f'http://archiveofourown.org/works/{workid}',
-            tags=[tag.get_text().strip() for tag in soup.select('.work.meta .tags a.tag')]
+            tags=self._tags(soup)
         )
 
         # Fetch the chapter list as well because it contains info that's not in the full work
