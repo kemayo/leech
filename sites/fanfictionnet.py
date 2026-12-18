@@ -98,22 +98,35 @@ class FanFictionNet(Site):
 
     def _soup(self, url, *args, **kwargs):
         if self._cloudflared:
-            fallback = f"https://archive.org/wayback/available?url={urllib.parse.quote(url)}"
-            try:
-                response = self.session.get(fallback)
-                wayback = response.json()
-                closest = wayback['archived_snapshots']['closest']['url']
-                return super()._soup(closest, *args, delay=1, **kwargs)
-            except Exception:
-                if hasattr(self.session, 'cache'):
-                    self.session.cache.delete(urls=[fallback])
-                raise CloudflareException("Couldn't fetch, presumably because of Cloudflare protection, and falling back to archive.org failed; if some chapters were succeeding, try again?", url, fallback)
+            return self._archived_soup(url, *args, **kwargs)
         try:
-            return super()._soup(url, *args, **kwargs)
+            # FFN shows a Cloudflare challenge sooner to fast runs of requests.
+            return super()._soup(url, *args, delay=kwargs.pop('delay', 1), **kwargs)
         except CloudflareException:
+            logger.warning("Cloudflare blocked %s; using archive.org for the rest of the story, which can be out of date", url)
             self._cloudflared = True
-            return self._soup(url, *args, **kwargs)
+            return self._archived_soup(url, *args, **kwargs)
 
+    def _archived_soup(self, url, *args, **kwargs):
+        kwargs.pop('delay', None)
+        fallback = f"https://archive.org/wayback/available?url={urllib.parse.quote(url)}"
+        message = "Couldn't fetch because of Cloudflare protection; try --cf and --ua (see README)"
+        try:
+            closest = self.session.get(fallback).json().get('archived_snapshots', {}).get('closest')
+        except Exception as e:
+            raise CloudflareException(f"{message}. Also, archive.org failed", url, fallback) from e
+        # The snapshot can be an error page, or a Cloudflare challenge page.
+        if not closest or not closest.get('available') or closest.get('status') != '200':
+            # Do not keep this answer in the cache, so that a new run can find a new snapshot.
+            if hasattr(self.session, 'cache'):
+                self.session.cache.delete(urls=[fallback])
+            raise CloudflareException(f"{message}. Also, archive.org has no usable copy", url, fallback)
+        # id_ gives the original page, without the Wayback toolbar and rewritten links.
+        archived = f"https://web.archive.org/web/{closest['timestamp']}id_/{url}"
+        try:
+            return super()._soup(archived, *args, delay=1, **kwargs)
+        except SiteException as e:
+            raise CloudflareException(f"{message}. Also, archive.org failed", url, archived) from e
 
 @register
 class FictionPress(FanFictionNet):
