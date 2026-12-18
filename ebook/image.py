@@ -4,6 +4,7 @@ from PIL import Image, ImageDraw, ImageFont
 from io import BytesIO
 from base64 import b64decode
 import math
+import re
 import textwrap
 import requests
 import logging
@@ -160,6 +161,13 @@ def get_image_from_url(
         elif url.startswith(("https://cdn3.fiction.live/images/", "https://ddx5i92cqts4o.cloudfront.net/images/")):
             logger.warning("Converting url to cdn6. This might fail.")
             url = f"https://cdn6.fiction.live/file/fictionlive/images/{url.split('/images/')[-1]}"
+
+        imgur = re.match(r'^https?://(?:www\.|m\.)?imgur\.com/(\w+)/?$', url)
+        if imgur:
+            # The page of one image, not the image. i.imgur.com gives the
+            # image in its real format for any extension.
+            url = f"https://i.imgur.com/{imgur.group(1)}.jpg"
+            logger.info("Imgur page detected, using %s", url)
 
         if url.startswith("data:image") and 'base64' in url:
             logger.info("Base64 image detected")
