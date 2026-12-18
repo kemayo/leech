@@ -204,9 +204,11 @@ class Site:
                     time.sleep(real_delay)
                     return self._soup(url, method=method, retry=retry - 1, retry_delay=retry_delay, **kw)
                 raise SiteException("Couldn't fetch", url)
-            if delay and delay > 0 and not page.from_cache:
+            # A plain requests.Session (--no-cache) gives no from_cache.
+            from_cache = getattr(page, 'from_cache', False)
+            if delay and delay > 0 and not from_cache:
                 time.sleep(delay)
-            logger.debug('Fetched %s, %s', url, page.from_cache and 'cached' or 'uncached')
+            logger.debug('Fetched %s, %s', url, from_cache and 'cached' or 'uncached')
             text = page.text
             fallback_base = url
         else:
