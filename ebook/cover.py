@@ -65,7 +65,9 @@ def _color_for(text):
     # Equal OKLCH lightness looks equally light, so each hue has about the
     # same contrast with white text (about 8:1).
     digest = hashlib.sha256(text.encode('utf-8')).digest()
-    hue = digest[0] / 256 * 2 * math.pi
+    # At this lightness, hues from 70 to 135 degrees look olive and dull.
+    degrees = (135 + digest[0] / 256 * (360 - (135 - 70))) % 360
+    hue = math.radians(degrees)
     chroma = 0.12
     while True:
         rgb = _oklch_to_linear_rgb(0.42, chroma, hue)
