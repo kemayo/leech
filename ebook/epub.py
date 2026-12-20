@@ -1,5 +1,6 @@
 #!/usr/bin/python
 
+import datetime
 import os.path
 import zipfile
 import xml.etree.ElementTree as etree
@@ -60,8 +61,10 @@ def make_epub(filename, files, meta, compress=True, output_dir=False, allow_spac
     })
     epub.writestr("META-INF/container.xml", etree.tostring(container))
 
+    # EPUB 3, so that footnotes can use epub:type for popups. The NCX stays
+    # for EPUB 2 readers.
     package = etree.Element('package', {
-        'version': "2.0",
+        'version': "3.0",
         'xmlns': "http://www.idpf.org/2007/opf",
         'unique-identifier': 'book_identifier',  # could plausibly be based on the name
     })
@@ -71,13 +74,17 @@ def make_epub(filename, files, meta, compress=True, output_dir=False, allow_spac
         'xmlns:dc': "http://purl.org/dc/elements/1.1/",
         'xmlns:opf': "http://www.idpf.org/2007/opf",
     })
-    identifier = etree.SubElement(metadata, 'dc:identifier', id='book_identifier')
-    if unique_id.find('://') != -1:
-        identifier.set('opf:scheme', "URI")
-    identifier.text = unique_id
+    etree.SubElement(metadata, 'dc:identifier', id='book_identifier').text = unique_id
     etree.SubElement(metadata, 'dc:title').text = meta.get('title', 'Untitled')
     etree.SubElement(metadata, 'dc:language').text = meta.get('language', 'en')
-    etree.SubElement(metadata, 'dc:creator', {'opf:role': 'aut'}).text = meta.get('author', 'Unknown')
+    etree.SubElement(metadata, 'dc:creator', id='creator').text = meta.get('author', 'Unknown')
+    etree.SubElement(metadata, 'meta', {
+        'refines': '#creator',
+        'property': 'role',
+        'scheme': 'marc:relators',
+    }).text = 'aut'
+    etree.SubElement(metadata, 'meta', property='dcterms:modified').text = (
+        datetime.datetime.now(datetime.UTC).strftime('%Y-%m-%dT%H:%M:%SZ'))
     etree.SubElement(metadata, 'meta', {'name': 'generator', 'content': 'leech'})
 
     # we'll need a manifest and spine
@@ -96,15 +103,30 @@ def make_epub(filename, files, meta, compress=True, output_dir=False, allow_spac
     etree.SubElement(etree.SubElement(ncx, 'docAuthor'), 'text').text = meta.get('author', 'Unknown')
     navmap = etree.SubElement(ncx, 'navMap')
 
+    # ...and the EPUB 3 nav document
+    nav_html = etree.Element('html', {
+        'xmlns': "http://www.w3.org/1999/xhtml",
+        'xmlns:epub': "http://www.idpf.org/2007/ops",
+        'lang': meta.get('language', 'en'),
+        'xml:lang': meta.get('language', 'en'),
+    })
+    etree.SubElement(etree.SubElement(nav_html, 'head'), 'title').text = meta.get('title', 'Untitled')
+    nav = etree.SubElement(etree.SubElement(nav_html, 'body'), 'nav', {'epub:type': 'toc', 'id': 'toc'})
+    etree.SubElement(nav, 'h1').text = 'Contents'
+    nav_list = etree.SubElement(nav, 'ol')
+
     # Write each HTML file to the ebook, collect information for the index
     for i, file in enumerate(files):
         file_id = f'file_{i + 1}'
-        etree.SubElement(manifest, 'item', {
+        item = etree.SubElement(manifest, 'item', {
             'id': file_id,
             'href': file.path,
             'media-type': file.filetype,
         })
         if file.filetype == "application/xhtml+xml":
+            # EPUB 3 requires the manifest to declare inline SVG.
+            if file.contents and '<svg' in str(file.contents):
+                item.set('properties', 'svg')
             itemref = etree.SubElement(spine, 'itemref', idref=file_id)
             point = etree.SubElement(navmap, 'navPoint', {
                 'class': "h1",
@@ -112,6 +134,7 @@ def make_epub(filename, files, meta, compress=True, output_dir=False, allow_spac
             })
             etree.SubElement(etree.SubElement(point, 'navLabel'), 'text').text = file.title
             etree.SubElement(point, 'content', src=file.path)
+            etree.SubElement(etree.SubElement(nav_list, 'li'), 'a', href=file.path).text = file.title
 
         if 'cover.html' == os.path.basename(file.path):
             etree.SubElement(guide, 'reference', {
@@ -121,6 +144,7 @@ def make_epub(filename, files, meta, compress=True, output_dir=False, allow_spac
             })
             itemref.set('linear', 'no')
         if 'images/cover.png' == file.path:
+            item.set('properties', 'cover-image')
             etree.SubElement(metadata, 'meta', {
                 'name': 'cover',
                 'content': file_id,
@@ -139,6 +163,14 @@ def make_epub(filename, files, meta, compress=True, output_dir=False, allow_spac
         'media-type': "application/x-dtbncx+xml",
     })
     epub.writestr('OEBPS/toc.ncx', etree.tostring(ncx))
+
+    etree.SubElement(manifest, 'item', {
+        'id': 'nav',
+        'href': 'nav.xhtml',
+        'media-type': "application/xhtml+xml",
+        'properties': 'nav',
+    })
+    epub.writestr('OEBPS/nav.xhtml', etree.tostring(nav_html, encoding='utf-8', xml_declaration=True))
 
     # Finally, write the index
     epub.writestr('OEBPS/Content.opf', etree.tostring(package))
