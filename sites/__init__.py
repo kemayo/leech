@@ -387,11 +387,19 @@ class Site:
             # Remove all images from the chapter so you don't get that annoying grey background.
             for img in soup.find_all('img'):
                 # Note: alt="" will be completely removed here, which is consitent with the semantics
+                replacement = img.get('alt', '🖼')
+                src = img.get('src', '')
+                # Link to the image, so that the reader can still open it.
+                # Do not link data: URIs, because they can be very large.
+                if replacement and src.startswith(('http://', 'https://')):
+                    link = self._new_tag('a', href=src)
+                    link.string = replacement
+                    replacement = link
                 if img.parent.name.lower() == "figure":
                     # TODO: figcaption?
-                    img.parent.replace_with(img.get('alt', '🖼'))
+                    img.parent.replace_with(replacement)
                 else:
-                    img.replace_with(img.get('alt', '🖼'))
+                    img.replace_with(replacement)
 
         chapter.contents = self._soup_contents(soup)
 
