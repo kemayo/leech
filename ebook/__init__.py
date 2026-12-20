@@ -250,7 +250,7 @@ def generate_epub(story, cover_options=None, image_options=None, output_filename
 
     cover_url = cover_options.pop('cover_url', None) or story.cover_url
     if cover_url:
-        image = make_cover_from_url(cover_url, story.title, story.author, **cover_options)
+        image = make_cover_from_url(cover_url, story.title, story.author, session=session, **cover_options)
     else:
         image = make_cover(story.title, story.author, **cover_options)
 

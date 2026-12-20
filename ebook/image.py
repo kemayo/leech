@@ -133,6 +133,29 @@ def _fetch_image(session, url):
     raise NotAnImage(f"got {response.status_code} {content_type or 'with no Content-Type'} from {url}")
 
 
+def fetch_image_data(url, session):
+    """Return the bytes of the image at url, or raise an exception."""
+    if url.startswith("https://www.filepicker.io/api/"):
+        logger.warning("Filepicker.io image detected, converting to Fiction.live image. This might fail.")
+        url = f"https://cdn3.fiction.live/fp/{url.split('/')[-1]}?&quality=95"
+    elif url.startswith(("https://cdn3.fiction.live/images/", "https://ddx5i92cqts4o.cloudfront.net/images/")):
+        logger.warning("Converting url to cdn6. This might fail.")
+        url = f"https://cdn6.fiction.live/file/fictionlive/images/{url.split('/images/')[-1]}"
+
+    imgur = re.match(r'^https?://(?:www\.|m\.)?imgur\.com/(\w+)/?$', url)
+    if imgur:
+        # The page of one image, not the image. i.imgur.com gives the
+        # image in its real format for any extension.
+        url = f"https://i.imgur.com/{imgur.group(1)}.jpg"
+        logger.info("Imgur page detected, using %s", url)
+
+    if url.startswith("data:image") and 'base64' in url:
+        logger.info("Base64 image detected")
+        head, base64data = url.split(',')
+        return b64decode(base64data)
+    return _fetch_image(session or requests.Session(), url)
+
+
 def get_image_from_url(
     url: str,
     image_format: str = "JPEG",
@@ -154,27 +177,7 @@ def get_image_from_url(
     logger.info("Downloading image: %s", url)
     session = session or requests.Session()
     try:
-        imgdata = None
-        if url.startswith("https://www.filepicker.io/api/"):
-            logger.warning("Filepicker.io image detected, converting to Fiction.live image. This might fail.")
-            url = f"https://cdn3.fiction.live/fp/{url.split('/')[-1]}?&quality=95"
-        elif url.startswith(("https://cdn3.fiction.live/images/", "https://ddx5i92cqts4o.cloudfront.net/images/")):
-            logger.warning("Converting url to cdn6. This might fail.")
-            url = f"https://cdn6.fiction.live/file/fictionlive/images/{url.split('/images/')[-1]}"
-
-        imgur = re.match(r'^https?://(?:www\.|m\.)?imgur\.com/(\w+)/?$', url)
-        if imgur:
-            # The page of one image, not the image. i.imgur.com gives the
-            # image in its real format for any extension.
-            url = f"https://i.imgur.com/{imgur.group(1)}.jpg"
-            logger.info("Imgur page detected, using %s", url)
-
-        if url.startswith("data:image") and 'base64' in url:
-            logger.info("Base64 image detected")
-            head, base64data = url.split(',')
-            imgdata = b64decode(base64data)
-        else:
-            imgdata = _fetch_image(session, url)
+        imgdata = fetch_image_data(url, session)
 
         image = BytesIO(imgdata)
         image.seek(0)

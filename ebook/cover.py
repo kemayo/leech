@@ -3,7 +3,6 @@ import hashlib
 import math
 from PIL import Image, ImageDraw, ImageFont
 from io import BytesIO
-import requests
 import logging
 from . import image
 
@@ -193,7 +192,7 @@ def _wrap(text, font, max_width, wrapat=None):
     return '\n'.join(lines)
 
 
-def make_cover_from_url(url, title, author, **cover_options):
+def make_cover_from_url(url, title, author, session=None, **cover_options):
     """Use the image at url as the cover.
 
     If the image is less than half the size of the cover, it is too blurry
@@ -201,8 +200,7 @@ def make_cover_from_url(url, title, author, **cover_options):
     """
     try:
         logger.info("Downloading cover from " + url)
-        img = requests.Session().get(url)
-        cover = BytesIO(img.content)
+        cover = BytesIO(image.fetch_image_data(url, session))
 
         picture = Image.open(cover)
         picture.load()
