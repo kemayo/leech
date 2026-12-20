@@ -196,7 +196,9 @@ def make_cover_from_url(url, title, author, session=None, **cover_options):
     """Use the image at url as the cover.
 
     If the image is less than half the size of the cover, it is too blurry
-    as the full cover. Then make a cover with the image as an inset.
+    as the full cover. If it is landscape and the cover is portrait (or the
+    opposite), it does not fill the cover. In these cases, make a cover with
+    the image as an inset.
     """
     try:
         logger.info("Downloading cover from " + url)
@@ -214,6 +216,9 @@ def make_cover_from_url(url, title, author, session=None, **cover_options):
     height = cover_options.get('height', HEIGHT)
     if picture.width < width / 2 or picture.height < height / 2:
         logger.info("Cover image is small (%sx%s), so using it as an inset", picture.width, picture.height)
+        return make_cover(title, author, inset=picture, **cover_options)
+    if (picture.width > picture.height) != (width > height):
+        logger.info("Cover image is %sx%s, not the shape of the cover, so using it as an inset", picture.width, picture.height)
         return make_cover(title, author, inset=picture, **cover_options)
 
     if picture.format != "PNG":
