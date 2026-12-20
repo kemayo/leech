@@ -1,0 +1,80 @@
+@namespace epub "http://www.idpf.org/2007/ops";
+
+/*
+ * Do not set font-family, text-align or colors on body text: the reader
+ * settings must control them. Borders use currentColor, so that they
+ * work in night mode.
+ */
+
+h1, h2, h3, h4, h5, h6 {
+  text-align: left;
+  hyphens: none;
+  -webkit-hyphens: none;
+  page-break-after: avoid;
+  page-break-inside: avoid;
+}
+h1 { font-size: 1.6em; margin: 0 0 2em; }
+h2 { font-size: 1.3em; }
+h3 { font-size: 1.15em; }
+h4, h5, h6 { font-size: 1em; }
+
+p {
+  margin: 0;
+  text-indent: 1em;
+  orphans: 2;
+  widows: 2;
+}
+h1 + p, h2 + p, h3 + p, h4 + p, h5 + p, h6 + p, hr + p,
+blockquote p, li p, dd p, td p, th p, aside p, .leech-spoiler p {
+  text-indent: 0;
+}
+
+blockquote { margin: 1em 1.5em; }
+
+/* Scene breaks and author note dividers */
+hr {
+  width: 30%;
+  margin: 1.5em auto;
+  border: 0;
+  border-top: 1px solid;
+}
+
+img { max-width: 100%; height: auto; }
+
+pre, code, tt, kbd, samp { font-family: monospace; }
+pre { white-space: pre-wrap; font-size: 0.85em; margin: 1em 0; }
+
+table { border-collapse: collapse; margin: 1em auto; }
+th, td {
+  border: 1px solid;
+  padding: 0.25em 0.5em;
+  text-indent: 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.leech-spoiler {
+  margin: 1em 0;
+  padding: 0.5em;
+  border: 1px dashed;
+}
+
+/* Footnote links must not change the line height */
+a[epub|type="noteref"] {
+  vertical-align: super;
+  font-size: 0.75em;
+  line-height: 0;
+}
+aside { margin: 0 0 1em; }
+
+div.cover {
+  text-align: center;
+  page-break-after: always;
+  margin: 0;
+  padding: 0;
+}
+
+/* Front matter */
+.title h1 { margin: 3em 0 1em; }
+dt { font-weight: bold; margin-top: 0.5em; }
+dd { margin: 0 0 0 1em; }

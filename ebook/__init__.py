@@ -4,6 +4,7 @@ from .image import get_image_from_url, get_image_identity
 
 import hashlib
 import html
+import importlib.resources
 import re
 import unicodedata
 import datetime
@@ -268,8 +269,7 @@ def generate_epub(story, cover_options=None, image_options=None, output_filename
             ),
             EpubFile(
                 path='Styles/base.css',
-                contents=session.get(
-                    'https://raw.githubusercontent.com/mattharrison/epub-css-starter-kit/master/css/base.css').text,
+                contents=importlib.resources.files(__package__).joinpath('base.css').read_text(encoding='utf-8'),
                 filetype='text/css'
             ),
             EpubFile(path='images/cover.png',
