@@ -10,6 +10,8 @@ from . import image
 logger = logging.getLogger(__name__)
 
 
+WIDTH, HEIGHT = 1200, 1600
+
 # WCAG minimum contrast ratio for large text
 MIN_CONTRAST = 3
 
@@ -22,8 +24,8 @@ FALLBACK_FONTS = (
 )
 
 
-def make_cover(title, author, width=1200, height=1600, fontname="Helvetica", fontsize=40, bgcolor=None, textcolor=None, wrapat=None):
-    """Make a cover with the title and author.
+def make_cover(title, author, width=WIDTH, height=HEIGHT, fontname="Helvetica", fontsize=40, bgcolor=None, textcolor=None, wrapat=None, inset=None):
+    """Make a cover with the title and author, and optionally a small image (inset) above the title.
 
     fontsize is for a cover 600 pixels wide, and changes with the width.
     The text gets smaller until it fits. wrapat is a maximum number of
@@ -48,10 +50,17 @@ def make_cover(title, author, width=1200, height=1600, fontname="Helvetica", fon
     margin = width * 0.08
     max_width = width - 2 * margin
 
+    title_center, title_height = height * 0.38, height * 0.5
+    if inset is not None:
+        inset_bottom = _draw_inset(img, inset, max_width=max_width, max_height=height * 0.45, top=height * 0.08, border=textcolor)
+        # Put the title in the middle of the space between the inset and the author.
+        space_top, space_bottom = inset_bottom + height * 0.03, height * 0.76
+        title_center, title_height = (space_top + space_bottom) / 2, space_bottom - space_top
+
     _draw_fitted(draw, title, fontname, fontsize * scale, textcolor, wrapat,
-                 max_width, max_height=height * 0.5, center=(width / 2, height * 0.38))
+                 max_width, max_height=title_height, center=(width / 2, title_center))
     _draw_fitted(draw, author, fontname, fontsize * scale * 0.7, textcolor, wrapat,
-                 max_width, max_height=height * 0.15, center=(width / 2, height * 0.82))
+                 max_width, max_height=height * 0.15, center=(width / 2, height * 0.84))
 
     output = BytesIO()
     img.save(output, "PNG")
@@ -59,6 +68,21 @@ def make_cover(title, author, width=1200, height=1600, fontname="Helvetica", fon
     # writing left the cursor at the end of the file, so reset it
     output.seek(0)
     return output
+
+
+def _draw_inset(img, inset, max_width, max_height, top, border):
+    # Make the image larger to fill the space, but by not more than 2x,
+    # because more makes it too blurry.
+    ratio = min(max_width / inset.width, max_height / inset.height, 2)
+    size = (round(inset.width * ratio), round(inset.height * ratio))
+    inset = inset.convert('RGBA').resize(size, Image.Resampling.LANCZOS)
+    x = round((img.width - size[0]) / 2)
+    y = round(top)
+    frame = max(2, round(img.width / 300))
+    ImageDraw.Draw(img).rectangle(
+        (x - frame, y - frame, x + size[0] + frame - 1, y + size[1] + frame - 1), fill=border)
+    img.paste(inset, (x, y), inset)
+    return y + size[1] + frame
 
 
 def _color_for(text):
@@ -170,22 +194,32 @@ def _wrap(text, font, max_width, wrapat=None):
 
 
 def make_cover_from_url(url, title, author, **cover_options):
+    """Use the image at url as the cover.
+
+    If the image is less than half the size of the cover, it is too blurry
+    as the full cover. Then make a cover with the image as an inset.
+    """
     try:
         logger.info("Downloading cover from " + url)
         img = requests.Session().get(url)
         cover = BytesIO(img.content)
 
-        imgformat = Image.open(cover).format
-        # The `Image.open` read a few bytes from the stream to work out the
-        # format, so reset it:
+        picture = Image.open(cover)
+        picture.load()
+        # The `Image.open` read the stream, so reset it:
         cover.seek(0)
-
-        if imgformat != "PNG":
-            cover = image._convert_to_new_format(cover, "PNG")
     except Exception as e:
         logger.info("Encountered an error downloading cover: " + str(e))
-        cover = make_cover(title, author, **cover_options)
+        return make_cover(title, author, **cover_options)
 
+    width = cover_options.get('width', WIDTH)
+    height = cover_options.get('height', HEIGHT)
+    if picture.width < width / 2 or picture.height < height / 2:
+        logger.info("Cover image is small (%sx%s), so using it as an inset", picture.width, picture.height)
+        return make_cover(title, author, inset=picture, **cover_options)
+
+    if picture.format != "PNG":
+        cover = image._convert_to_new_format(cover, "PNG")
     return cover
 
 
