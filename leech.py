@@ -216,6 +216,8 @@ def open_story(site, url, session, login, options):
     if not story:
         logger.error("Couldn't extract story")
         return
+    if not options.get('site_cover', True):
+        story.cover_url = ''
     return story
 
 

@@ -4,7 +4,7 @@ import html
 import re
 import urllib.parse
 from attrs import define, field
-from . import register, Site, SiteException, CloudflareException, Section, Chapter
+from . import register, Site, SiteException, CloudflareException, Section, Chapter, SiteSpecificOption
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +18,16 @@ GENRES = re.compile(rf'(?:{GENRE.pattern})(?:/(?:{GENRE.pattern}))*')
 class FanFictionNet(Site):
     """FFN: it has a lot of stuff"""
     _cloudflared: bool = field(init=False, default=False)
+
+    @staticmethod
+    def get_site_specific_option_defs():
+        # Story images are 180x240 at most, and are frequently not about
+        # the story, so use the generated cover by default.
+        return [
+            SiteSpecificOption(o.name, o.flag_pattern, default=False, help=o.help)
+            if o.name == 'site_cover' else o
+            for o in Site.get_site_specific_option_defs()
+        ]
 
     @staticmethod
     def matches(url):

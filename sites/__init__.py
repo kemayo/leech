@@ -137,6 +137,12 @@ class Site:
                 help="If true, images embedded in the story will be downloaded"
             ),
             SiteSpecificOption(
+                'site_cover',
+                '--site-cover/--no-site-cover',
+                default=True,
+                help="If true, use the cover image from the site, if it has one."
+            ),
+            SiteSpecificOption(
                 'spoilers',
                 '--spoilers',
                 choices=('include', 'inline', 'skip'),

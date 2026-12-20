@@ -106,10 +106,15 @@ Example:
         "RoyalRoad": {
             "output_dir": "/tmp/litrpg_isekai_trash",
             "image_fetch": false
+        },
+        "FanFictionNet": {
+            "site_cover": true
         }
     }
 }
 ```
+> Note: `site_cover` says whether to use the cover image from the site. It is `true` for most sites, but `false` for FanFictionNet and FictionPress, because their story images are small and often not about the story. Without a site cover, Leech makes a cover from the title and author. Use `--site-cover` or `--no-site-cover` to change it for one download.
+
 > Note: The `image_fetch` key is a boolean and can only be `true` or `false`. Booleans in JSON are written in lowercase.
 > If it is `false`, Leech will not download any images.
 > Leech will also ignore the `image_format` key if `images` is `false`.
